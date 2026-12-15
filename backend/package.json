@@ -1,0 +1,19 @@
+{
+  "name": "goprattle-backend",
+  "version": "1.0.0",
+  "description": "GoPratle Proposal-Based Booking & Reassignment Flow API",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "seed": "node src/seed.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mongoose": "^8.9.5"
+  }
+}
