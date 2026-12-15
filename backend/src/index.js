@@ -65,15 +65,14 @@ export function createApp() {
 
   app.get('/api/health', async (_req, res) => {
     let dbError = null;
-    if (mongoose.connection.readyState !== 1) {
-      try {
-        await connectDB();
-      } catch (err) {
-        dbError = err instanceof Error ? err.message : 'Database connection failed';
-      }
+    try {
+      await connectDB();
+      await mongoose.connection.db.admin().ping();
+    } catch (err) {
+      dbError = err instanceof Error ? err.message : 'Database connection failed';
     }
 
-    const dbConnected = mongoose.connection.readyState === 1;
+    const dbConnected = !dbError && mongoose.connection.readyState === 1;
     res.status(dbConnected ? 200 : 503).json({
       ok: dbConnected,
       service: 'gopratle-booking-api',
