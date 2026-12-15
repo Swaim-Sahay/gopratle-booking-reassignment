@@ -5,7 +5,7 @@ import mongoose from 'mongoose';
 import requirementsRouter from './routes/requirements.js';
 import { HttpError } from './services/reassignmentService.js';
 import { resetAndSeedDatabase } from './services/seedService.js';
-import { connectDB } from './config/db.js';
+import { connectDB, forceReconnectDB, isTransientSocketError } from './config/db.js';
 import { EventRequirement } from './models/EventRequirement.js';
 
 let initialSeedPromise = null;
@@ -17,9 +17,18 @@ async function ensureConnectedAndSeeded(autoSeed = true) {
 
   if (!initialSeedPromise) {
     initialSeedPromise = (async () => {
-      const count = await EventRequirement.countDocuments();
-      if (count === 0) {
-        await resetAndSeedDatabase();
+      try {
+        const count = await EventRequirement.countDocuments();
+        if (count === 0) {
+          await resetAndSeedDatabase();
+        }
+      } catch (err) {
+        if (!isTransientSocketError(err)) throw err;
+        await forceReconnectDB();
+        const count = await EventRequirement.countDocuments();
+        if (count === 0) {
+          await resetAndSeedDatabase();
+        }
       }
     })().catch((err) => {
       initialSeedPromise = null;
@@ -96,14 +105,30 @@ export function createApp() {
   app.post('/api/seed/reset', async (_req, res, next) => {
     try {
       await ensureConnectedAndSeeded(false);
-      const result = await resetAndSeedDatabase();
+      let result;
+      try {
+        result = await resetAndSeedDatabase();
+      } catch (err) {
+        if (!isTransientSocketError(err)) throw err;
+        await forceReconnectDB();
+        result = await resetAndSeedDatabase();
+      }
       res.status(200).json({
         message: 'Demo database reset to initial seeded state.',
         ...result,
       });
     } catch (err) {
       if (err instanceof HttpError) return next(err);
-      next(new HttpError(503, 'DATABASE_UNAVAILABLE', err instanceof Error ? err.message : 'Database unavailable'));
+      if (isTransientSocketError(err)) {
+        return next(
+          new HttpError(
+            503,
+            'DATABASE_UNAVAILABLE',
+            err instanceof Error ? err.message : 'Database unavailable'
+          )
+        );
+      }
+      next(err);
     }
   });
 
